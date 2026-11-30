@@ -196,6 +196,27 @@
     .btn-retry { background: none; border: 1px solid var(--red-border); color: var(--red); padding: 4px 10px; font-size: 11px; border-radius: 4px; cursor: pointer; }
     .btn-retry:hover { background: var(--red-light); }
 
+    /* Act! — where each record goes */
+    .act-block { border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 12px; margin-bottom: 8px; }
+    .act-block.act-missing { border-color: var(--amber); box-shadow: 0 0 0 2px rgba(217,119,6,0.25); }
+    .act-heading { font-size: 12px; font-weight: 600; margin-bottom: 8px; overflow-wrap: anywhere; }
+    .act-options { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow-y: auto; }
+    .act-option { display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; border-radius: var(--radius-sm); cursor: pointer; font-size: 12px; }
+    .act-option:hover { background: var(--bg-input); }
+    .act-option input { margin-top: 2px; accent-color: var(--green); flex-shrink: 0; }
+    .act-option > span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+    .act-name { font-weight: 600; }
+    .act-detail { font-size: 11px; color: var(--text-secondary); overflow-wrap: anywhere; margin-top: 2px; }
+    .act-ok { font-size: 12px; color: var(--green-dark); font-weight: 600; }
+    .act-warn { font-size: 12px; color: var(--amber); margin: 6px 0; }
+    .act-search { display: flex; gap: 8px; margin-top: 8px; }
+    .act-search input { flex: 1; min-width: 0; font-size: 12px; padding: 7px 10px; border: 1px solid var(--border-input); border-radius: var(--radius-sm); background: var(--bg-input); color: var(--text-primary); font-family: inherit; }
+    .act-search input:focus { outline: none; border-color: var(--green); }
+    .act-small { padding: 5px 10px; font-size: 11px; }
+    .act-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .act-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; border: 1px solid var(--border-input); border-radius: var(--radius-sm); padding: 5px 9px; cursor: pointer; }
+    .act-chip input { accent-color: var(--green); }
+
     @media (max-width: 700px) {
       .contact-row { grid-template-columns: 1fr 1fr; }
       .field-grid { grid-template-columns: 1fr 1fr; }
@@ -335,6 +356,11 @@
     <button class="btn btn-ghost" onclick="addContactRow()">+ Add contact</button>
   </div>
 
+  <div class="card" id="act-card" style="display:none;">
+    <div class="card-header"><span class="card-title">Act!</span></div>
+    <div id="act-body"></div>
+  </div>
+
   <div class="card">
     <div class="action-row">
       <button id="submit-btn" class="btn btn-green" onclick="submitIntake()">Create customer</button>
@@ -358,6 +384,7 @@
 const AUTH_URL = 'https://auth.ben-a90.workers.dev';
 const SCOUT_WORKER_URL = 'https://scout.ben-a90.workers.dev';
 const NETSUITE_WORKER_URL = 'https://netsuite.ben-a90.workers.dev';
+const ACT_WORKER_URL = 'https://act.ben-a90.workers.dev';
 
 // NetSuite's login intermittently rejects a perfectly valid request ("Invalid
 // login attempt"). The worker retries a few times itself, but the rejection can
@@ -565,6 +592,10 @@ function init() {
   populateVendorCategorySelect();
   initAppSwitcher();
   isPopoutMode = new URLSearchParams(location.search).get('mode') === 'popout';
+  // Re-check Act! whenever a name or email changes.
+  document.getElementById('gated-form').addEventListener('change', e => {
+    if (e.target.matches('#c-name, .c-fname, .c-lname, .c-email')) scheduleActRefresh();
+  });
   // SCOUT is specifically for bid-ready RFQs, so a popout-created company is
   // always a real Customer (handled directly in buildCustomerPayload) — the
   // specific-status picker, and the Vendor option entirely, only make sense
@@ -717,6 +748,7 @@ function showApp() {
   initAppSwitcher(); // re-render now that we know who's logged in — affects the PUNCH link
   startFestive();
   if (!document.querySelector('#contacts-list .contact-row')) addContactRow();
+  scheduleActRefresh(); // also learns whether saving to Act! is switched on
   // Popout mode skips the tabs entirely (entity type's implied - always a
   // Customer, per SCOUT's own flow) so nothing needs gating there.
   if (!isPopoutMode) lockGatedForm();
@@ -777,6 +809,7 @@ async function doLogin(e) {
 
 function doLogout() {
   authToken = null; currentUser = null;
+  actOptions = null; actOptionsError = ''; actReset();
   applyAccentPreset(null);
   localStorage.removeItem('einbau_id_token');
   sessionStorage.removeItem('einbau_id_token');
@@ -872,6 +905,7 @@ async function parseEmail() {
     if (parsed.needs_attachment) showSignatureHint(parsed.needs_attachment_reason);
     status.textContent = '✓ Parsed — review and adjust before submitting.';
     checkDuplicateName();
+    scheduleActRefresh();
   } catch (e) {
     status.textContent = 'Parse failed — check the email text, or try attaching a screenshot instead.';
     console.error(e);
@@ -944,6 +978,7 @@ function selectEntityTab(tab) {
     document.getElementById('manual-existing-results').innerHTML = '';
     document.getElementById('manual-existing-input').focus();
     updateSubmitButtonLabel();
+    scheduleActRefresh();
     return;
   }
 
@@ -960,6 +995,7 @@ function selectEntityTab(tab) {
     : 'Name <span class="field-req">*</span>';
   populateStatusSelect();
   updateSubmitButtonLabel();
+  scheduleActRefresh();
 }
 
 let existingSearchTable = 'customer'; // 'customer' | 'vendor' — which NetSuite table the "existing" tab's search panel queries
@@ -1040,10 +1076,12 @@ function populatePermissionSelect(sel, templates) {
   });
 }
 
+let contactRowCount = 0; // gives each row a key that survives other rows being removed
 function addContactRow(data) {
   data = data || {};
   const item = document.createElement('div');
   item.className = 'contact-item';
+  item.dataset.key = 'r' + (++contactRowCount);
 
   const row = document.createElement('div');
   row.className = 'contact-row';
@@ -1063,7 +1101,7 @@ function addContactRow(data) {
   row.querySelector('.c-email').value = data.email || '';
   row.querySelector('.c-phone').value = data.phone || '';
   row.querySelector('.c-ext').value = data.ext || '';
-  row.querySelector('.btn-remove-contact').addEventListener('click', () => item.remove());
+  row.querySelector('.btn-remove-contact').addEventListener('click', () => { item.remove(); scheduleActRefresh(); });
   item.appendChild(row);
 
   // Optional Procore permission override, collapsed by default — see
@@ -1106,6 +1144,7 @@ function collectContacts() {
     const companyPermSel = item && item.querySelector('.c-company-perm');
     const projectPermSel = item && item.querySelector('.c-project-perm');
     return {
+      key: item ? item.dataset.key : '',
       fname: row.querySelector('.c-fname').value.trim(),
       lname: row.querySelector('.c-lname').value.trim(),
       title: row.querySelector('.c-title').value.trim(),
@@ -1304,6 +1343,7 @@ async function useExistingCompany(id, name) {
       ? { street: a.addr1 || '', city: a.city || '', state: a.state || '', zip: a.zip || '', country: (a.country && a.country.id) || '' }
       : null;
   } catch (e) { existingCompanyAddress = null; }
+  scheduleActRefresh();
 }
 
 // Address to map onto a newly-created Procore contact — from the form for a
@@ -1337,6 +1377,7 @@ function clearExistingCompany() {
   document.getElementById('manual-existing-results').innerHTML = '';
   document.getElementById('manual-existing-input').focus();
   updateSubmitButtonLabel();
+  scheduleActRefresh();
 }
 
 // ---------- submit ----------
@@ -1502,7 +1543,9 @@ function buildVendorPayload() {
   return payload;
 }
 
+let checkingAct = false;
 async function submitIntake() {
+  if (checkingAct) return;
   if (entityType === 'existing' && !existingCompanyId) { alert('Search for and pick a company first.'); return; }
   const name = document.getElementById('c-name').value.trim();
   if (!name) { alert(entityType === 'vendor' ? 'Vendor name is required.' : 'Company name is required.'); return; }
@@ -1510,6 +1553,15 @@ async function submitIntake() {
     alert('Select a status before continuing.');
     return;
   }
+
+  const submitButton = document.getElementById('submit-btn');
+  checkingAct = true;
+  submitButton.disabled = true;
+  let ready = true;
+  try { ready = await actReadyToSubmit(); }
+  catch (e) { console.warn('Act! check failed:', e); }
+  finally { checkingAct = false; submitButton.disabled = false; }
+  if (!ready) return;
 
   document.getElementById('submit-results').style.display = 'flex';
   document.getElementById('submit-results').innerHTML = '';
@@ -1534,6 +1586,7 @@ async function attemptUseExistingCompany() {
   if (isPopoutMode) reportSuccessToOpener({ id: existingCompanyId, name: existingCompanyName });
   else showStandaloneSuccess('Contact', existingCompanyName, existingCompanyId);
 
+  actSyncCompany(); // not awaited: Act! never holds up NetSuite or Procore
   await attemptCreateAllContacts();
 }
 
@@ -1574,6 +1627,7 @@ async function attemptCreateCompany() {
   if (isPopoutMode) reportSuccessToOpener({ id, name });
   else showStandaloneSuccess(pendingLabel, name, id);
 
+  actSyncCompany(); // not awaited: Act! never holds up NetSuite or Procore
   attemptCreateAllContacts();
 }
 
@@ -1606,6 +1660,7 @@ async function attemptCreateVendor() {
   btn.textContent = '✓ Vendor created';
   showStandaloneSuccess('Vendor', name, id);
 
+  actSyncCompany(); // not awaited: Act! never holds up NetSuite or Procore
   attemptCreateAllContacts();
 }
 
@@ -1636,7 +1691,9 @@ async function attemptCreateContact(index, data) {
   const result = await postToNetsuite('/contact', payload);
   if (result.ok) {
     renderResultRow(`contact-${index}`, `Contact — ${label}`, 'success');
-    if (result.id) await syncContactToProcore(index, result.id, data, label);
+    let procoreId = null;
+    if (result.id) procoreId = await syncContactToProcore(index, result.id, data, label);
+    actQueueContact(data, result.id, procoreId);
   } else {
     renderResultRow(`contact-${index}`, `Contact — ${label}`, 'error', result.error, () => retryContact(index));
   }
@@ -1676,7 +1733,11 @@ async function findProcoreVendorIdForEntity(nsEntityId) {
 
 async function syncContactToProcore(index, nsContactId, data, label) {
   const rowId = `procore-contact-${index}`;
-  const retry = () => syncContactToProcore(index, nsContactId, data, label);
+  // A successful retry also passes the new Procore ID on to Act!.
+  const retry = async () => {
+    const procoreId = await syncContactToProcore(index, nsContactId, data, label);
+    if (procoreId) actQueueContact(data, nsContactId, procoreId);
+  };
   renderResultRow(rowId, `Procore sync — ${label}`, 'pending');
 
   let vendorId;
@@ -1784,6 +1845,524 @@ async function syncContactToProcore(index, nsContactId, data, label) {
     console.warn('Procore link-back to NetSuite failed:', writeBack.error);
     renderResultRow(rowId, `Procore sync — ${label} (user id ${procoreUserId})`, 'warn', 'Synced to NetSuite and Procore. The back-link record in NetSuite did not save, which is harmless — nothing to fix.', null);
   }
+  return procoreUserId;
+}
+
+// ---------- Act! ----------
+// Companies and contacts also go into Act!, through the act worker's fixed
+// /intake routes. Only a NetSuite ID that matches Act!'s "Internal ID" is picked
+// automatically; otherwise the person chooses an existing record or a new one,
+// with nothing preselected. Nothing here ever holds up NetSuite or Procore: if
+// Act! can't be reached, its result lines get a Retry. While saving is switched
+// off at the worker, the whole section stays hidden.
+//
+// Everything shown from Act! is written with textContent, never innerHTML.
+
+const ACT_DESCRIPTION_LIMIT = 128; // Act!'s field length, choices joined with ";"
+
+let actOptions = null; // { writes, canDescribe, categories } once loaded
+let actOptionsError = '';
+let actOptionsRequest = null;
+let actCompany, actContacts, actDescription, actCompanyStatus, actCompanyRequest, actQueue, actWaiting;
+let actHighlight = false; // show which records still need a choice
+let actMessage = '';
+let actRefreshTimer = null;
+let actGeneration = 0; // bumped on reset so late answers are ignored
+actClearState();
+
+function actEntity(kind) {
+  return { kind, sig: '', base: '', label: '', status: 'idle', error: '', match: null, candidates: [], sharedId: false,
+    choice: null, held: null, searchText: '', searchNote: '', result: null, pending: null };
+}
+
+function actClearState() {
+  actCompany = actEntity('company');
+  actContacts = new Map(); // contact row key -> entity
+  actDescription = new Set();
+  actCompanyStatus = '';
+  actCompanyRequest = null;
+  actQueue = Promise.resolve();
+  actWaiting = new Map(); // contacts held up because the company isn't in Act! yet
+  actHighlight = false;
+  actMessage = '';
+}
+
+function actReset() {
+  actGeneration++;
+  clearTimeout(actRefreshTimer);
+  actClearState();
+  renderAct();
+}
+
+// False only when the worker has said saving is switched off.
+function actActive() { return !(actOptions && !actOptions.writes); }
+
+async function actCall(route, body) {
+  let res;
+  try {
+    res = await fetch(`${ACT_WORKER_URL}/intake/${route}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + authToken },
+      body: JSON.stringify(body),
+      // Searches give up quickly so a slow Act! can't hold the Create button;
+      // saves get longer. A save that is retried finds the record it made.
+      signal: AbortSignal.timeout(route === 'sync' ? 60000 : 15000)
+    });
+  } catch (e) { throw new Error('Could not reach Act!.'); }
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data) throw new Error((data && data.message) || `Act! connection error (${res.status}).`);
+  return data;
+}
+
+function loadActOptions() {
+  if (actOptions) return Promise.resolve(actOptions);
+  if (!actOptionsRequest) {
+    actOptionsRequest = actCall('options', {})
+      .then(o => { actOptions = o; actOptionsError = ''; return o; })
+      .catch(e => { actOptionsError = e.message; return null; })
+      .finally(() => { actOptionsRequest = null; });
+  }
+  return actOptionsRequest;
+}
+
+// ---- looking up ----
+
+function scheduleActRefresh() {
+  clearTimeout(actRefreshTimer);
+  actRefreshTimer = setTimeout(refreshAct, 600);
+}
+
+// The Act! id the company will go to, when that is already known.
+function actCompanyId() {
+  if (actCompany.result) return actCompany.result.id;
+  return actCompany.choice && actCompany.choice.action === 'use' ? actCompany.choice.id : '';
+}
+
+function actCompanyInput() {
+  if (existingCompanyId) {
+    return { sig: `ns:${existingCompanyId}`, base: `ns:${existingCompanyId}`, label: existingCompanyName,
+      query: { kind: 'company', nsId: String(existingCompanyId), name: existingCompanyName } };
+  }
+  if (entityType === 'existing') return null;
+  const name = document.getElementById('c-name').value.trim();
+  if (name.length < 2) return null;
+  const sig = `name:${name.toLowerCase()}`;
+  return { sig, base: sig, label: name, query: { kind: 'company', name } };
+}
+
+function actContactInput(c, companyId, nsId) {
+  const base = [c.fname, c.lname, c.email].join('|').toLowerCase();
+  return {
+    base, sig: `${base}|${companyId}|${nsId || ''}`,
+    label: [c.fname, c.lname].filter(Boolean).join(' ') || c.email,
+    query: { kind: 'contact', nsId: nsId || '', firstName: c.fname, lastName: c.lname, email: c.email, companyId }
+  };
+}
+
+function actLookUp(entity, input) {
+  if (entity.result) return Promise.resolve();
+  if (!input) { Object.assign(entity, actEntity(entity.kind)); return Promise.resolve(); }
+  if (entity.sig === input.sig && entity.status === 'ready') return Promise.resolve();
+  if (entity.sig === input.sig && entity.status === 'loading') return entity.pending;
+  // A choice survives a new search for the same person (picking the company
+  // re-searches its people), even if searches overlap.
+  let held = null;
+  if (entity.base === input.base) {
+    held = entity.choice && !entity.choice.auto
+      ? { choice: entity.choice, record: entity.candidates.find(r => r.id === entity.choice.id) }
+      : entity.held;
+  }
+  Object.assign(entity, actEntity(entity.kind), { sig: input.sig, base: input.base, label: input.label, status: 'loading', held });
+  renderAct();
+  entity.pending = actCall('search', input.query).then(found => {
+    if (entity.sig !== input.sig) return;
+    entity.match = found.match;
+    entity.candidates = found.candidates || [];
+    entity.sharedId = !!found.sharedId;
+    if (found.match) entity.choice = { action: 'use', id: found.match.id, auto: true };
+    else if (held && held.choice.action === 'create') entity.choice = held.choice;
+    else if (held && held.record) {
+      if (!entity.candidates.some(r => r.id === held.record.id)) entity.candidates.unshift(held.record);
+      entity.choice = held.choice;
+    }
+    entity.status = 'ready';
+    renderAct();
+  }).catch(e => {
+    if (entity.sig !== input.sig) return;
+    entity.status = 'error';
+    entity.error = e.message;
+    renderAct();
+  });
+  return entity.pending;
+}
+
+// Brings the Act! section in line with the form. After submitting, the choices
+// are frozen and only the save steps look anything up.
+async function refreshAct() {
+  if (!authToken) return;
+  const generation = actGeneration;
+  await loadActOptions();
+  if (generation !== actGeneration || createdCustomerId) return;
+  if (!actOptions || !actOptions.writes) { renderAct(); return; }
+  await actLookUp(actCompany, actCompanyInput());
+  if (generation !== actGeneration || createdCustomerId) return;
+  const rows = collectContacts();
+  Array.from(actContacts.keys()).forEach(key => { if (!rows.some(r => r.key === key)) actContacts.delete(key); });
+  await Promise.all(rows.map(row => {
+    if (!actContacts.has(row.key)) actContacts.set(row.key, actEntity('contact'));
+    return actLookUp(actContacts.get(row.key), actContactInput(row, actCompanyId()));
+  }));
+  renderAct();
+}
+
+// Called when the Create button is pressed. False means a choice is still open.
+async function actReadyToSubmit() {
+  actHighlight = false;
+  actMessage = '';
+  await loadActOptions();
+  if (!actOptions || !actOptions.writes) { renderAct(); return true; }
+  clearTimeout(actRefreshTimer);
+  createdCustomerId = null;
+  await refreshAct();
+  const open = [actCompany, ...actContacts.values()].filter(e => e.status === 'ready' && !e.choice);
+  if (!open.length) { renderAct(); return true; }
+  actHighlight = true;
+  actMessage = 'Choose where each record goes in Act!, then press the button below again.';
+  renderAct();
+  document.getElementById('act-card').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  return false;
+}
+
+async function actSearchMore(entity) {
+  const typed = entity.searchText.trim();
+  if (typed.length < 2) { entity.searchNote = 'Type at least two characters.'; renderAct(); return; }
+  entity.searchNote = 'Searching…';
+  renderAct();
+  try {
+    const found = await actCall('search', { kind: entity.kind, text: typed });
+    const fresh = found.candidates || [];
+    entity.candidates = fresh.concat(entity.candidates.filter(r => !fresh.some(f => f.id === r.id)));
+    entity.searchNote = fresh.length ? `${fresh.length} found, listed first.` : 'No matches.';
+  } catch (e) { entity.searchNote = e.message; }
+  renderAct();
+}
+
+// ---- drawing ----
+
+function actEl(tag, className, content) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (content !== undefined) el.textContent = content;
+  return el;
+}
+
+function actButton(label, onClick) {
+  const b = actEl('button', 'btn btn-ghost act-small', label);
+  b.type = 'button';
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+function actDetail(kind, r) {
+  const parts = kind === 'company'
+    ? [[r.city, r.province].filter(Boolean).join(', '), r.website, r.idStatus]
+    : [r.jobTitle, r.company, r.email, r.idStatus];
+  if (r.nsId) parts.push(`NetSuite ID ${r.nsId}`);
+  return parts.filter(Boolean).join(' · ');
+}
+
+function actOption(entity, name, value, title, detail) {
+  const label = actEl('label', 'act-option');
+  const radio = actEl('input');
+  radio.type = 'radio';
+  radio.name = name;
+  radio.checked = !!entity.choice && (value === 'create' ? entity.choice.action === 'create' : entity.choice.id === value);
+  radio.addEventListener('change', () => {
+    entity.choice = value === 'create' ? { action: 'create' } : { action: 'use', id: value };
+    actMessage = '';
+    renderAct();
+    // Which people are likely depends on which company was picked.
+    if (entity.kind === 'company' && !createdCustomerId) refreshAct();
+  });
+  const words = actEl('span');
+  words.appendChild(actEl('span', 'act-name', title));
+  if (detail) words.appendChild(actEl('span', 'act-detail', detail));
+  label.append(radio, words);
+  return label;
+}
+
+function actBlock(entity, key) {
+  const block = actEl('div', 'act-block');
+  const what = entity.kind === 'company' ? 'Company' : 'Contact';
+  block.appendChild(actEl('div', 'act-heading', `${what} — ${(entity.result && entity.result.name) || entity.label || ''}`));
+  if (entity.result) { block.appendChild(actEl('div', 'act-ok', '✓ Saved to Act!')); return block; }
+  if (entity.status === 'loading') { block.appendChild(actEl('div', 'act-detail', 'Searching Act!…')); return block; }
+  if (entity.status === 'error') {
+    block.appendChild(actEl('div', 'act-warn', createdCustomerId
+      ? `${entity.error} Press Retry on its line below.`
+      : `${entity.error} You can still submit and finish the Act! step with Retry.`));
+    if (!createdCustomerId) block.appendChild(actButton('Search again', () => { entity.sig = ''; refreshAct(); }));
+    return block;
+  }
+  if (entity.match) {
+    block.appendChild(actEl('div', 'act-ok', `✓ Already in Act!, matched by NetSuite ID: ${entity.match.name}`));
+    block.appendChild(actEl('div', 'act-detail', actDetail(entity.kind, entity.match)));
+    return block;
+  }
+  if (actHighlight && !entity.choice) block.classList.add('act-missing');
+  if (entity.sharedId) block.appendChild(actEl('div', 'act-warn', 'More than one Act! record has this NetSuite ID. Choose the right one.'));
+  if (!entity.candidates.length) block.appendChild(actEl('div', 'act-detail', 'No likely match found in Act!.'));
+  const group = `act-${key}`;
+  const list = actEl('div', 'act-options');
+  entity.candidates.forEach(r => list.appendChild(actOption(entity, group, r.id, r.name || '(no name)', actDetail(entity.kind, r))));
+  list.appendChild(actOption(entity, group, 'create', `Create new ${what.toLowerCase()} in Act!`, ''));
+  block.appendChild(list);
+
+  const picked = entity.choice && entity.candidates.find(r => r.id === entity.choice.id);
+  if (picked) {
+    const ourId = String(createdCustomerId || existingCompanyId || '');
+    if (picked.nsId && !(entity.kind === 'company' && picked.nsId === ourId)) {
+      block.appendChild(actEl('div', 'act-warn', `This record is linked to NetSuite ID ${picked.nsId}. Act! keeps that ID, so check it is the right one.`));
+    }
+    if (entity.kind === 'contact' && picked.companyId && actCompany.choice && picked.companyId !== actCompanyId()) {
+      block.appendChild(actEl('div', 'act-warn', `This contact stays under "${picked.company || 'another company'}" in Act!.`));
+    }
+    block.appendChild(actEl('div', 'act-detail', 'Only empty fields are filled in. The name and ID/Status stay as they are.'));
+  }
+
+  const search = actEl('div', 'act-search');
+  const input = actEl('input');
+  input.type = 'text';
+  input.placeholder = entity.kind === 'company' ? 'Search Act! by company name' : 'Search Act! by name or email';
+  input.value = entity.searchText;
+  input.dataset.actSearch = key;
+  input.addEventListener('input', () => { entity.searchText = input.value; });
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); actSearchMore(entity); } });
+  search.append(input, actButton('Search', () => actSearchMore(entity)));
+  block.appendChild(search);
+  if (entity.searchNote) block.appendChild(actEl('div', 'act-detail', entity.searchNote));
+  return block;
+}
+
+function actDescriptionBlock() {
+  const block = actEl('div', 'act-block');
+  block.appendChild(actEl('div', 'act-heading', 'Company Description (optional)'));
+  const chips = actEl('div', 'act-chips');
+  actOptions.categories.forEach(name => {
+    const label = actEl('label', 'act-chip');
+    const box = actEl('input');
+    box.type = 'checkbox';
+    box.checked = actDescription.has(name);
+    box.addEventListener('change', () => {
+      if (box.checked) actDescription.add(name); else actDescription.delete(name);
+      if (Array.from(actDescription).join(';').length > ACT_DESCRIPTION_LIMIT) {
+        actDescription.delete(name);
+        actMessage = 'Act! has no room for more categories on one record.';
+      } else actMessage = '';
+      renderAct();
+    });
+    label.append(box, actEl('span', '', name));
+    chips.appendChild(label);
+  });
+  block.appendChild(chips);
+  const current = actCompany.candidates.concat(actCompany.match || [])
+    .find(r => actCompany.choice && r.id === actCompany.choice.id);
+  if (current && current.description) {
+    block.appendChild(actEl('div', 'act-detail', `Act! already has "${current.description}" on this company, so that stays. New contacts get what you tick here.`));
+  }
+  return block;
+}
+
+function renderAct() {
+  const card = document.getElementById('act-card');
+  const body = document.getElementById('act-body');
+  if (!card || !body) return;
+  const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.actSearch : '';
+  body.textContent = '';
+  if (!actActive()) { card.style.display = 'none'; return; }
+  if (!actOptions) {
+    card.style.display = actOptionsError ? 'block' : 'none';
+    if (actOptionsError) {
+      body.appendChild(actEl('div', 'act-warn', `${actOptionsError} NetSuite and Procore carry on as usual; finish the Act! step with Retry after submitting.`));
+      body.appendChild(actButton('Try again', () => refreshAct()));
+    }
+    return;
+  }
+  const blocks = [];
+  if (actCompany.status !== 'idle' || actCompany.result) blocks.push(actBlock(actCompany, 'company'));
+  actContacts.forEach((entity, key) => { if (entity.status !== 'idle' || entity.result) blocks.push(actBlock(entity, key)); });
+  card.style.display = blocks.length ? 'block' : 'none';
+  if (!blocks.length) return;
+  if (actMessage) body.appendChild(actEl('div', 'act-warn', actMessage));
+  if (actOptions.canDescribe && !actCompany.result) body.appendChild(actDescriptionBlock());
+  blocks.forEach(b => body.appendChild(b));
+  if (focused) {
+    const again = body.querySelector(`[data-act-search="${focused}"]`);
+    if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
+  }
+}
+
+// ---- saving ----
+
+function actStatusFor(statusId) {
+  const status = getStatusById(String(statusId || ''));
+  return status ? `${status.stage}-${status.name}` : '';
+}
+
+function actAddress() {
+  const a = getCurrentCompanyAddress();
+  if (!a) return null;
+  const country = COUNTRIES.find(([code]) => code === a.country);
+  return { line1: a.street, city: a.city, state: a.state, postalCode: a.zip, country: country ? country[1] : a.country };
+}
+
+async function nsRow(table, columns, id) {
+  try {
+    const res = await nsFetch(NETSUITE_WORKER_URL, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + authToken },
+      body: JSON.stringify({ method: 'POST', path: '/query/v1/suiteql',
+        data: { q: `SELECT ${columns} FROM ${table} WHERE id = '${escapeSql(id)}'` } })
+    });
+    const data = await res.json();
+    return (data.items && data.items[0]) || {};
+  } catch (e) { return {}; }
+}
+
+// What goes to Act! for the company: from the form for a new one, from NetSuite
+// for one that already exists.
+async function actCompanyRecord(nsId) {
+  const vendor = isCurrentEntityVendor();
+  let record;
+  if (existingCompanyId) {
+    const row = await nsRow(vendor ? 'vendor' : 'customer', `phone, email, url${vendor ? '' : ', entitystatus'}`, nsId);
+    const procoreId = await findProcoreVendorIdForEntity(nsId).catch(() => null);
+    record = { name: existingCompanyName, phone: row.phone || '', email: row.email || '', website: row.url || '',
+      status: vendor ? 'VENDOR' : actStatusFor(row.entitystatus), procoreId: procoreId || '' };
+  } else {
+    const field = id => document.getElementById(id).value.trim();
+    let website = field('c-website');
+    if (website && !/^https?:\/\//i.test(website)) website = 'https://' + website;
+    let status = 'VENDOR';
+    // The SCOUT popout doesn't set a status, so read back what NetSuite gave it.
+    if (!vendor) status = actStatusFor(isPopoutMode ? (await nsRow('customer', 'entitystatus', nsId)).entitystatus : field('c-status'));
+    record = { name: field('c-name'), phone: field('c-phone'), email: field('c-email'), website, status };
+  }
+  actCompanyStatus = record.status;
+  return { ...record, nsId, address: actAddress(), description: Array.from(actDescription) };
+}
+
+function actShowResult(rowId, label, saved) {
+  const did = saved.action === 'created' ? 'added'
+    : saved.action === 'updated' ? `filled in ${saved.filled.join(', ')}` : 'already up to date';
+  const notes = (saved.notes || []).join(' ');
+  renderResultRow(rowId, `${label} — ${did}`, notes ? 'warn' : 'success', notes);
+}
+
+function removeResultRow(id) {
+  const row = document.getElementById(`result-${id}`);
+  if (row) row.remove();
+}
+
+// Looks the record up if no choice was made yet (Act! was unreachable before
+// submitting), and stops there until the person has chosen.
+async function actEnsureChoice(entity, input) {
+  if (entity.choice) return;
+  await actLookUp(entity, input);
+  if (entity.status === 'error') throw new Error(entity.error);
+  if (!entity.choice) {
+    actHighlight = true;
+    renderAct();
+    throw new Error('Choose a record in the Act! box above, then press Retry.');
+  }
+}
+
+const actChoice = entity => ({ action: entity.choice.action, id: entity.choice.id });
+
+// One attempt per submission; contacts wait on it. A Retry starts another.
+function actSyncCompany() {
+  if (!actActive()) return Promise.resolve(null);
+  if (!actCompanyRequest) actCompanyRequest = actSaveCompany();
+  return actCompanyRequest;
+}
+
+function actRetryCompany() {
+  actCompanyRequest = null;
+  actSyncCompany().then(saved => {
+    if (!saved) return;
+    const held = Array.from(actWaiting.values());
+    actWaiting.clear();
+    held.forEach(args => actQueueContact(...args));
+  });
+}
+
+async function actSaveCompany() {
+  const generation = actGeneration;
+  const nsId = String(createdCustomerId);
+  const name = existingCompanyId ? existingCompanyName : document.getElementById('c-name').value.trim();
+  const label = `Act! company — "${name}"`;
+  renderResultRow('act-company', label, 'pending');
+  try {
+    if (!(await loadActOptions())) throw new Error(actOptionsError);
+    if (!actOptions.writes) { removeResultRow('act-company'); return null; }
+    await actEnsureChoice(actCompany, { sig: `ns:${nsId}`, base: `ns:${nsId}`, label: name, query: { kind: 'company', nsId, name } });
+    const record = await actCompanyRecord(nsId);
+    if (generation !== actGeneration) return null;
+    const saved = await actCall('sync', { kind: 'company', choice: actChoice(actCompany), record });
+    if (generation !== actGeneration) return null;
+    actCompany.result = saved;
+    renderAct();
+    actShowResult('act-company', `Act! company — "${saved.name}"`, saved);
+    return saved;
+  } catch (e) {
+    if (generation === actGeneration) renderResultRow('act-company', label, 'error', e.message, actRetryCompany);
+    return null;
+  }
+}
+
+// Contacts save one after another on their own queue, so a slow Act! never
+// delays the next NetSuite or Procore step.
+function actQueueContact(data, nsContactId, procoreId) {
+  if (!actActive()) return;
+  const generation = actGeneration;
+  actQueue = actQueue
+    .then(() => (generation === actGeneration ? actSaveContact(data, nsContactId, procoreId) : null))
+    .catch(e => console.warn('Act! contact step failed:', e));
+}
+
+async function actSaveContact(data, nsContactId, procoreId) {
+  const generation = actGeneration;
+  const rowId = `act-contact-${data.key}`;
+  const label = `Act! contact — ${[data.fname, data.lname].filter(Boolean).join(' ') || data.email}`;
+  const retry = () => {
+    if (!actCompany.result) { actCompanyRequest = null; }
+    actQueueContact(data, nsContactId, procoreId);
+  };
+  renderResultRow(rowId, label, 'pending');
+  try {
+    const company = await actSyncCompany();
+    if (generation !== actGeneration) return;
+    if (!actActive()) { removeResultRow(rowId); return; }
+    if (!company) {
+      actWaiting.set(data.key, [data, nsContactId, procoreId]);
+      throw new Error('The company has to be saved to Act! first.');
+    }
+    actWaiting.delete(data.key);
+    if (!actContacts.has(data.key)) actContacts.set(data.key, actEntity('contact'));
+    const entity = actContacts.get(data.key);
+    // Saved before (a Procore retry, say): add to that same record.
+    if (entity.result) entity.choice = { action: 'use', id: entity.result.id };
+    await actEnsureChoice(entity, actContactInput(data, company.id, nsContactId));
+    const saved = await actCall('sync', { kind: 'contact', companyId: company.id, choice: actChoice(entity), record: {
+      nsId: nsContactId || '', firstName: data.fname, lastName: data.lname, jobTitle: data.title, email: data.email,
+      phone: data.phone, extension: data.ext, status: actCompanyStatus, address: actAddress(),
+      procoreId: procoreId || '', description: Array.from(actDescription)
+    } });
+    if (generation !== actGeneration) return;
+    entity.result = saved;
+    renderAct();
+    actShowResult(rowId, label, saved);
+  } catch (e) {
+    if (generation === actGeneration) renderResultRow(rowId, label, 'error', e.message, retry);
+  }
 }
 
 // ---------- popout messaging ----------
@@ -1856,6 +2435,7 @@ function resetForAnother() {
   submitResults.innerHTML = '';
   submitResults.style.display = 'none';
   createdCustomerId = null;
+  actReset();
   const submitBtn = document.getElementById('submit-btn');
   submitBtn.disabled = false;
   submitBtn.textContent = 'Create customer'; // overwritten below for standalone
