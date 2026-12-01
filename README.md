@@ -85,17 +85,21 @@ Companies and contacts also go into Act!, through the `/intake/*` routes on
 `act.ben-a90.workers.dev` (the `act-worker` folder). Any INTAKE user can use
 them; the worker's general Act! proxy stays Super Admin only.
 
-- **Where a record goes.** Only a NetSuite ID that matches Act!'s "Internal ID"
-  is automatic. Otherwise each company and contact gets a picker (likely
-  matches, a search box, "Create new") with nothing preselected, and the Create
-  button waits until every one is chosen.
+- **Where a record goes.** A NetSuite ID that matches Act!'s "Internal ID" is
+  automatic. Possible matches by name or email are flagged in the same yellow
+  box as the NetSuite duplicate check (under the company fields and under the
+  contacts); click one to add the record to it, or ignore it and the record is
+  added to Act! as new. With no matches there is nothing to do. If matches turn
+  up only as Create is pressed, that one click is held so they get seen. Each
+  result line shows the Act! ID, or a red line with Retry if it failed.
 - **Order.** NetSuite, then Procore, then Act!. Act! never holds up the other
   two: if it can't be reached, submit anyway and use Retry on its result lines.
 - **Existing Act! records** only have empty fields filled in. Names and
   ID/Status are never changed. ID/Status on new records follows NetSuite in the
   form `CUSTOMER-Closed Won` (vendors: `VENDOR`).
-- **Company Description** shows only to people with the HELM tool permission
-  INTAKE / `company_description`.
+- **Company Description** is a drop-down (tick several) in the company section,
+  shown only to people with the HELM tool permission INTAKE /
+  `company_description`.
 - **Off switch.** The worker's `ACT_INTAKE_WRITE` variable. Unless it is
   `"true"` the Act! section is hidden and nothing is saved there; no INTAKE
   change is needed.

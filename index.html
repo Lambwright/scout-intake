@@ -196,28 +196,21 @@
     .btn-retry { background: none; border: 1px solid var(--red-border); color: var(--red); padding: 4px 10px; font-size: 11px; border-radius: 4px; cursor: pointer; }
     .btn-retry:hover { background: var(--red-light); }
 
-    /* Act! — where each record goes */
-    .act-block { border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 12px; margin-bottom: 8px; }
-    .act-block.act-missing { border-color: var(--amber); box-shadow: 0 0 0 2px rgba(217,119,6,0.25); }
-    .act-heading { font-size: 12px; font-weight: 600; margin-bottom: 8px; overflow-wrap: anywhere; }
-    .act-options { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow-y: auto; }
-    .act-option { display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; border-radius: var(--radius-sm); cursor: pointer; font-size: 12px; }
-    .act-option:hover { background: var(--bg-input); }
-    .act-option input { margin-top: 1px; width: 16px; height: 16px; accent-color: var(--green); flex-shrink: 0; }
-    .act-intro { font-size: 12px; color: var(--text-secondary); margin-bottom: 10px; line-height: 1.45; }
-    .act-ask { font-size: 12px; margin-bottom: 6px; }
-    .act-option > span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
-    .act-name { font-weight: 600; }
-    .act-detail { font-size: 11px; color: var(--text-secondary); overflow-wrap: anywhere; margin-top: 2px; }
-    .act-ok { font-size: 12px; color: var(--green-dark); font-weight: 600; }
-    .act-warn { font-size: 12px; color: var(--amber); margin: 6px 0; }
-    .act-search { display: flex; gap: 8px; margin-top: 8px; }
-    .act-search input { flex: 1; min-width: 0; font-size: 12px; padding: 7px 10px; border: 1px solid var(--border-input); border-radius: var(--radius-sm); background: var(--bg-input); color: var(--text-primary); font-family: inherit; }
-    .act-search input:focus { outline: none; border-color: var(--green); }
-    .act-small { padding: 5px 10px; font-size: 11px; }
-    .act-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-    .act-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; border: 1px solid var(--border-input); border-radius: var(--radius-sm); padding: 5px 9px; cursor: pointer; }
-    .act-chip input { accent-color: var(--green); }
+    /* Act! — fits in with the rest of the form */
+    .act-ok { font-size: 12px; color: var(--green-dark); margin-top: 8px; }
+    .act-note { font-size: 11px; color: #92400e; margin-top: 6px; overflow-wrap: anywhere; }
+    .act-slot:empty { display: none; }
+    .dup-match-btn.picked { background: #92400e; color: #fef9c3; }
+    .dup-group + .dup-group { margin-top: 10px; }
+    .act-multi { position: relative; }
+    .act-multi > summary { list-style: none; cursor: pointer; font-size: 13px; padding: 8px 11px; border: 1px solid var(--border-input); border-radius: var(--radius-sm); background: var(--bg-input); color: var(--text-primary); display: flex; justify-content: space-between; gap: 8px; }
+    .act-multi > summary::-webkit-details-marker { display: none; }
+    .act-multi > summary::after { content: '▾'; color: var(--text-tertiary); }
+    .act-multi[open] > summary { border-color: var(--green); }
+    .act-multi-panel { position: absolute; z-index: 20; left: 0; right: 0; margin-top: 4px; max-height: 260px; overflow-y: auto; background: var(--bg-card); border: 1px solid var(--border-input); border-radius: var(--radius-sm); padding: 4px; box-shadow: 0 6px 20px rgba(0,0,0,0.35); }
+    .act-multi-panel label { display: flex; align-items: center; gap: 8px; padding: 6px 8px; font-size: 12px; font-weight: 400; color: var(--text-primary); cursor: pointer; border-radius: var(--radius-sm); }
+    .act-multi-panel label:hover { background: var(--bg-input); }
+    .act-multi-panel input { width: auto; accent-color: var(--green); }
 
     @media (max-width: 700px) {
       .contact-row { grid-template-columns: 1fr 1fr; }
@@ -332,6 +325,7 @@
       <label>Vendor category</label>
       <select id="v-category"></select>
     </div>
+    <div id="act-description-wrap" class="field act-slot" style="margin-bottom:14px;max-width:280px;"></div>
     <div class="field-grid">
       <div class="field"><label id="c-name-label">Company name <span class="field-req">*</span></label><input type="text" id="c-name" onblur="checkDuplicateName()"></div>
       <div class="field"><label>Company email</label><input type="email" id="c-email" placeholder="Used for statements/dunning letters"></div>
@@ -346,6 +340,7 @@
       </div>
     </div>
     <div id="dup-warning" class="dup-warning"></div>
+    <div id="act-company-slot" class="act-slot"></div>
     <div id="existing-company-banner" class="existing-company-banner">
       <span id="existing-company-label"></span>
       <button type="button" class="btn btn-ghost" style="padding:3px 8px;font-size:11px;" onclick="clearExistingCompany()">Use a different company</button>
@@ -356,11 +351,7 @@
     <div class="card-header"><span class="card-title">Contacts</span></div>
     <div id="contacts-list"></div>
     <button class="btn btn-ghost" onclick="addContactRow()">+ Add contact</button>
-  </div>
-
-  <div class="card" id="act-card" style="display:none;">
-    <div class="card-header"><span class="card-title">Act!</span></div>
-    <div id="act-body"></div>
+    <div id="act-contact-slot" class="act-slot" style="margin-top:10px;"></div>
   </div>
 
   <div class="card">
@@ -1866,7 +1857,6 @@ let actOptions = null; // { writes, canDescribe, categories } once loaded
 let actOptionsError = '';
 let actOptionsRequest = null;
 let actCompany, actContacts, actDescription, actCompanyStatus, actCompanyRequest, actQueue, actWaiting;
-let actHighlight = false; // show which records still need a choice
 let actMessage = '';
 let actRefreshTimer = null;
 let actGeneration = 0; // bumped on reset so late answers are ignored
@@ -1874,7 +1864,7 @@ actClearState();
 
 function actEntity(kind) {
   return { kind, sig: '', base: '', label: '', status: 'idle', error: '', match: null, candidates: [], sharedId: false,
-    choice: null, held: null, searchText: '', searchNote: '', result: null, pending: null };
+    choice: null, held: null, flagged: false, result: null, pending: null };
 }
 
 function actClearState() {
@@ -1885,7 +1875,6 @@ function actClearState() {
   actCompanyRequest = null;
   actQueue = Promise.resolve();
   actWaiting = new Map(); // contacts held up because the company isn't in Act! yet
-  actHighlight = false;
   actMessage = '';
 }
 
@@ -2016,39 +2005,30 @@ async function refreshAct() {
   renderAct();
 }
 
-// Called when the Create button is pressed. False means a choice is still open.
+// Called when the Create button is pressed. Possible matches that only just
+// turned up (nobody has seen the yellow box yet) stop the click once, so they
+// get looked at; matches already on screen never block anything.
 async function actReadyToSubmit() {
-  actHighlight = false;
   actMessage = '';
   await loadActOptions();
   if (!actOptions || !actOptions.writes) { renderAct(); return true; }
   clearTimeout(actRefreshTimer);
   createdCustomerId = null;
+  const seen = new Set([actCompany, ...actContacts.values()].filter(e => e.flagged));
   await refreshAct();
-  const open = [actCompany, ...actContacts.values()].filter(e => e.status === 'ready' && !e.choice);
-  if (!open.length) { renderAct(); return true; }
-  actHighlight = true;
-  actMessage = 'Choose where each record goes in Act!, then press the button below again.';
-  renderAct();
-  document.getElementById('act-card').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const fresh = [actCompany, ...actContacts.values()]
+    .filter(e => e.status === 'ready' && !e.match && e.candidates.length && !e.choice && !seen.has(e));
+  if (!fresh.length) return true;
+  alert('Act! has possible matches for ' + fresh.map(e => '"' + e.label + '"').join(', ') + '. Check the yellow box, pick one if it is the same, then press the button again.');
+  const slot = document.getElementById(fresh[0].kind === 'company' ? 'act-company-slot' : 'act-contact-slot');
+  if (slot) slot.scrollIntoView({ behavior: 'smooth', block: 'center' });
   return false;
 }
 
-async function actSearchMore(entity) {
-  const typed = entity.searchText.trim();
-  if (typed.length < 2) { entity.searchNote = 'Type at least two characters.'; renderAct(); return; }
-  entity.searchNote = 'Searching…';
-  renderAct();
-  try {
-    const found = await actCall('search', { kind: entity.kind, text: typed });
-    const fresh = found.candidates || [];
-    entity.candidates = fresh.concat(entity.candidates.filter(r => !fresh.some(f => f.id === r.id)));
-    entity.searchNote = fresh.length ? `${fresh.length} found, listed first.` : 'No matches.';
-  } catch (e) { entity.searchNote = e.message; }
-  renderAct();
-}
-
 // ---- drawing ----
+// Nothing here is a separate card. Possible matches are flagged in the same
+// yellow box the NetSuite duplicate check uses, under the company fields and
+// under the contacts. Ignore them and the record is added to Act! as new.
 
 function actEl(tag, className, content) {
   const el = document.createElement(tag);
@@ -2058,8 +2038,9 @@ function actEl(tag, className, content) {
 }
 
 function actButton(label, onClick) {
-  const b = actEl('button', 'btn btn-ghost act-small', label);
+  const b = actEl('button', 'btn btn-ghost', label);
   b.type = 'button';
+  b.style.cssText = 'padding:3px 8px;font-size:11px;margin-top:6px;';
   b.addEventListener('click', onClick);
   return b;
 }
@@ -2072,94 +2053,79 @@ function actDetail(kind, r) {
   return parts.filter(Boolean).join(' · ');
 }
 
-function actOption(entity, name, value, title, detail) {
-  const label = actEl('label', 'act-option');
-  const radio = actEl('input');
-  radio.type = 'radio';
-  radio.name = name;
-  radio.checked = !!entity.choice && (value === 'create' ? entity.choice.action === 'create' : entity.choice.id === value);
-  radio.addEventListener('change', () => {
-    entity.choice = value === 'create' ? { action: 'create' } : { action: 'use', id: value };
-    actMessage = '';
-    renderAct();
-    // Which people are likely depends on which company was picked.
-    if (entity.kind === 'company' && !createdCustomerId) refreshAct();
-  });
-  const words = actEl('span');
-  words.appendChild(actEl('span', 'act-name', title));
-  if (detail) words.appendChild(actEl('span', 'act-detail', detail));
-  label.append(radio, words);
-  return label;
+const actPicked = (entity, id) => !!entity.choice && entity.choice.action === 'use' && entity.choice.id === id;
+
+// Click a flagged record to put this one on it; click again to go back to "new".
+function actPick(entity, id) {
+  entity.choice = actPicked(entity, id) ? null : { action: 'use', id };
+  renderAct();
+  // Which people are likely depends on which company was picked.
+  if (entity.kind === 'company' && !createdCustomerId) refreshAct();
 }
 
-function actBlock(entity, key) {
-  const block = actEl('div', 'act-block');
-  const what = entity.kind === 'company' ? 'Company' : 'Contact';
-  block.appendChild(actEl('div', 'act-heading', entity.result
-    ? `${what} — ${entity.result.name || entity.label || ''}`
-    : `${what} you entered: ${entity.label || ''}`));
-  if (entity.result) { block.appendChild(actEl('div', 'act-ok', '✓ Saved to Act!')); return block; }
-  if (entity.status === 'loading') { block.appendChild(actEl('div', 'act-detail', 'Searching Act!…')); return block; }
+// One company or contact's part of the warning. Returns null when there is
+// nothing to say (no match, or it has been saved already).
+function actFlags(entity, intro) {
+  if (entity.result) return null;
+  const noun = entity.kind;
   if (entity.status === 'error') {
-    block.appendChild(actEl('div', 'act-warn', createdCustomerId
-      ? `${entity.error} Press Retry on its line below.`
-      : `${entity.error} You can still submit and finish the Act! step with Retry.`));
-    if (!createdCustomerId) block.appendChild(actButton('Search again', () => { entity.sig = ''; refreshAct(); }));
-    return block;
+    const group = actEl('div', 'dup-group');
+    group.appendChild(actEl('div', '', `⚠ Could not check Act! for this ${noun}: ${entity.error} NetSuite and Procore carry on as usual; you can finish the Act! step with Retry after submitting.`));
+    if (!createdCustomerId) group.appendChild(actButton('Check again', () => { entity.sig = ''; refreshAct(); }));
+    return group;
   }
+  if (entity.status !== 'ready') return null;
   if (entity.match) {
-    block.appendChild(actEl('div', 'act-ok', `✓ Already in Act!, matched by NetSuite ID: ${entity.match.name}`));
-    block.appendChild(actEl('div', 'act-detail', actDetail(entity.kind, entity.match)));
-    return block;
+    return actEl('div', 'act-ok', `✓ Already in Act! (matched by NetSuite ID): ${entity.match.name}. Blank fields will be filled in.`);
   }
-  if (actHighlight && !entity.choice) block.classList.add('act-missing');
-  if (entity.sharedId) block.appendChild(actEl('div', 'act-warn', 'More than one Act! record has this NetSuite ID. Choose the right one.'));
-  const noun = what.toLowerCase();
-  block.appendChild(actEl('div', 'act-ask', entity.candidates.length
-    ? `Act! already has ${entity.candidates.length === 1 ? `a ${noun}` : `${noun === 'company' ? 'companies' : 'contacts'}`} with a similar ${entity.kind === 'company' ? 'name' : 'name or email'}. Select one circle:`
-    : `Nothing similar was found in Act!. Select the circle to add it as new:`));
-  const group = `act-${key}`;
-  const list = actEl('div', 'act-options');
-  entity.candidates.forEach(r => list.appendChild(actOption(entity, group, r.id,
-    `Same ${noun}: ${r.name || '(no name)'}`, actDetail(entity.kind, r))));
-  list.appendChild(actOption(entity, group, 'create', `Different ${noun}: create a new one in Act!`, ''));
-  block.appendChild(list);
-  if (entity.candidates.length && !entity.choice) {
-    block.appendChild(actEl('div', 'act-detail', `"Same ${noun}" fills in blank fields on that Act! record and changes nothing else. "Different" adds a separate record.`));
-  }
+  if (!entity.candidates.length) return null;
+  entity.flagged = true;
 
-  const picked = entity.choice && entity.candidates.find(r => r.id === entity.choice.id);
+  const group = actEl('div', 'dup-group');
+  group.appendChild(actEl('div', '', intro));
+  if (entity.sharedId) group.appendChild(actEl('div', 'act-note', 'More than one Act! record has this NetSuite ID.'));
+  entity.candidates.forEach(r => {
+    const picked = actPicked(entity, r.id);
+    const btn = actEl('button', `dup-match-btn${picked ? ' picked' : ''}`, `${picked ? '✓ ' : ''}${r.name || '(no name)'}`);
+    btn.type = 'button';
+    btn.title = actDetail(noun, r);
+    btn.addEventListener('click', () => actPick(entity, r.id));
+    group.appendChild(btn);
+  });
+  const picked = entity.candidates.find(r => actPicked(entity, r.id));
   if (picked) {
     const ourId = String(createdCustomerId || existingCompanyId || '');
-    if (picked.nsId && !(entity.kind === 'company' && picked.nsId === ourId)) {
-      block.appendChild(actEl('div', 'act-warn', `This record is linked to NetSuite ID ${picked.nsId}. Act! keeps that ID, so check it is the right one.`));
+    group.appendChild(actEl('div', 'act-note', `Will be added to the existing Act! ${noun} "${picked.name}" (${actDetail(noun, picked) || 'no details'}). Only blank fields are filled in; the name and ID/Status stay as they are. Click it again to add a new ${noun} instead.`));
+    if (picked.nsId && !(noun === 'company' && picked.nsId === ourId)) {
+      group.appendChild(actEl('div', 'act-note', `Note: that record is linked to NetSuite ID ${picked.nsId}. Act! keeps that ID, so check it is the right one.`));
     }
-    if (entity.kind === 'contact' && picked.companyId && actCompany.choice && picked.companyId !== actCompanyId()) {
-      block.appendChild(actEl('div', 'act-warn', `This contact stays under "${picked.company || 'another company'}" in Act!.`));
+    if (noun === 'contact' && picked.companyId && actCompany.choice && picked.companyId !== actCompanyId()) {
+      group.appendChild(actEl('div', 'act-note', `Note: this contact stays under "${picked.company || 'another company'}" in Act!.`));
     }
-    block.appendChild(actEl('div', 'act-detail', 'Only empty fields are filled in. The name and ID/Status stay as they are.'));
+  } else {
+    group.appendChild(actEl('div', 'act-note', `If none of these is the same ${noun}, ignore this: it is added to Act! as new.`));
   }
-
-  const search = actEl('div', 'act-search');
-  const input = actEl('input');
-  input.type = 'text';
-  input.placeholder = entity.kind === 'company' ? 'Search Act! by company name' : 'Search Act! by name or email';
-  input.value = entity.searchText;
-  input.dataset.actSearch = key;
-  input.addEventListener('input', () => { entity.searchText = input.value; });
-  input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); actSearchMore(entity); } });
-  search.append(input, actButton('Search', () => actSearchMore(entity)));
-  block.appendChild(search);
-  if (entity.searchNote) block.appendChild(actEl('div', 'act-detail', entity.searchNote));
-  return block;
+  return group;
 }
 
-function actDescriptionBlock() {
-  const block = actEl('div', 'act-block');
-  block.appendChild(actEl('div', 'act-heading', 'Company Description (optional)'));
-  const chips = actEl('div', 'act-chips');
+// Company Description, a drop-down like the other pick-lists. Act! allows
+// several, so each entry has a tick box; the field holds 128 characters.
+function renderActDescription() {
+  const wrap = document.getElementById('act-description-wrap');
+  if (!wrap) return;
+  const open = !!wrap.querySelector('details[open]');
+  wrap.textContent = '';
+  const show = actActive() && actOptions && actOptions.canDescribe && !actCompany.result;
+  wrap.style.display = show ? '' : 'none';
+  if (!show) return;
+
+  wrap.appendChild(actEl('label', '', 'Company description (Act!)'));
+  const menu = actEl('details', 'act-multi');
+  menu.open = open;
+  menu.appendChild(actEl('summary', '', actDescription.size ? Array.from(actDescription).join(', ') : 'Select…'));
+  const panel = actEl('div', 'act-multi-panel');
   actOptions.categories.forEach(name => {
-    const label = actEl('label', 'act-chip');
+    const label = actEl('label');
     const box = actEl('input');
     box.type = 'checkbox';
     box.checked = actDescription.has(name);
@@ -2172,48 +2138,54 @@ function actDescriptionBlock() {
       renderAct();
     });
     label.append(box, actEl('span', '', name));
-    chips.appendChild(label);
+    panel.appendChild(label);
   });
-  block.appendChild(chips);
+  menu.appendChild(panel);
+  wrap.appendChild(menu);
+  if (actMessage) wrap.appendChild(actEl('div', 'act-note', actMessage));
   const current = actCompany.candidates.concat(actCompany.match || [])
     .find(r => actCompany.choice && r.id === actCompany.choice.id);
   if (current && current.description) {
-    block.appendChild(actEl('div', 'act-detail', `Act! already has "${current.description}" on this company, so that stays. New contacts get what you tick here.`));
+    wrap.appendChild(actEl('div', 'act-note', `Act! already has "${current.description}" on that company, so it stays. New contacts get what you tick here.`));
   }
-  return block;
+}
+
+function renderActSlot(slotId, groups) {
+  const slot = document.getElementById(slotId);
+  if (!slot) return;
+  slot.textContent = '';
+  const list = groups.filter(Boolean);
+  if (!list.length) return;
+  const boxed = list.some(g => g.className === 'dup-group');
+  const holder = actEl('div', boxed ? 'dup-warning' : '');
+  if (boxed) holder.style.display = 'block';
+  list.forEach(g => holder.appendChild(g));
+  slot.appendChild(holder);
 }
 
 function renderAct() {
-  const card = document.getElementById('act-card');
-  const body = document.getElementById('act-body');
-  if (!card || !body) return;
-  const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.actSearch : '';
-  body.textContent = '';
-  if (!actActive()) { card.style.display = 'none'; return; }
+  renderActDescription();
+  if (!actActive()) { renderActSlot('act-company-slot', []); renderActSlot('act-contact-slot', []); return; }
   if (!actOptions) {
-    card.style.display = actOptionsError ? 'block' : 'none';
+    const problem = [];
     if (actOptionsError) {
-      body.appendChild(actEl('div', 'act-warn', `${actOptionsError} NetSuite and Procore carry on as usual; finish the Act! step with Retry after submitting.`));
-      body.appendChild(actButton('Try again', () => refreshAct()));
+      const group = actEl('div', 'dup-group');
+      group.appendChild(actEl('div', '', `⚠ ${actOptionsError} NetSuite and Procore carry on as usual; finish the Act! step with Retry after submitting.`));
+      group.appendChild(actButton('Try again', () => refreshAct()));
+      problem.push(group);
     }
+    renderActSlot('act-company-slot', problem);
+    renderActSlot('act-contact-slot', []);
     return;
   }
-  const blocks = [];
-  if (actCompany.status !== 'idle' || actCompany.result) blocks.push(actBlock(actCompany, 'company'));
-  actContacts.forEach((entity, key) => { if (entity.status !== 'idle' || entity.result) blocks.push(actBlock(entity, key)); });
-  card.style.display = blocks.length ? 'block' : 'none';
-  if (!blocks.length) return;
-  if (actMessage) body.appendChild(actEl('div', 'act-warn', actMessage));
-  const needsChoice = [actCompany, ...actContacts.values()].some(e => e.status === 'ready' && !e.result && !e.match);
-  if (needsChoice) {
-    body.appendChild(actEl('div', 'act-intro', 'This also saves to Act!. For each record below, say whether it is already in Act! (select the existing record) or is new (select "Different… create a new one"). Create stays blocked until every record has a circle selected.'));
-  }
-  if (actOptions.canDescribe && !actCompany.result) body.appendChild(actDescriptionBlock());
-  blocks.forEach(b => body.appendChild(b));
-  if (focused) {
-    const again = body.querySelector(`[data-act-search="${focused}"]`);
-    if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
-  }
+  renderActSlot('act-company-slot', [actFlags(actCompany,
+    '⚠ Possible match in Act! — click one to add this company to it instead of creating a new one:')]);
+  const contactGroups = [];
+  actContacts.forEach(entity => {
+    contactGroups.push(actFlags(entity,
+      `⚠ Possible match in Act! for "${entity.label || 'this contact'}" — click one to add them to it instead of creating a new contact:`));
+  });
+  renderActSlot('act-contact-slot', contactGroups);
 }
 
 // ---- saving ----
@@ -2269,7 +2241,7 @@ function actShowResult(rowId, label, saved) {
   const did = saved.action === 'created' ? 'added'
     : saved.action === 'updated' ? `filled in ${saved.filled.join(', ')}` : 'already up to date';
   const notes = (saved.notes || []).join(' ');
-  renderResultRow(rowId, `${label} — ${did}`, notes ? 'warn' : 'success', notes);
+  renderResultRow(rowId, `${label} — ${did} (Act! ID ${saved.id})`, notes ? 'warn' : 'success', notes);
 }
 
 function removeResultRow(id) {
@@ -2277,20 +2249,15 @@ function removeResultRow(id) {
   if (row) row.remove();
 }
 
-// Looks the record up if no choice was made yet (Act! was unreachable before
-// submitting), and stops there until the person has chosen.
+// Looks the record up if that did not happen before submitting (Act! was
+// unreachable). Without a pick, the record goes in as new.
 async function actEnsureChoice(entity, input) {
   if (entity.choice) return;
   await actLookUp(entity, input);
   if (entity.status === 'error') throw new Error(entity.error);
-  if (!entity.choice) {
-    actHighlight = true;
-    renderAct();
-    throw new Error('Choose a record in the Act! box above, then press Retry.');
-  }
 }
 
-const actChoice = entity => ({ action: entity.choice.action, id: entity.choice.id });
+const actChoice = entity => (entity.choice ? { action: entity.choice.action, id: entity.choice.id } : { action: 'create' });
 
 // One attempt per submission; contacts wait on it. A Retry starts another.
 function actSyncCompany() {
