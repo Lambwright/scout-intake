@@ -203,7 +203,9 @@
     .act-options { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow-y: auto; }
     .act-option { display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; border-radius: var(--radius-sm); cursor: pointer; font-size: 12px; }
     .act-option:hover { background: var(--bg-input); }
-    .act-option input { margin-top: 2px; accent-color: var(--green); flex-shrink: 0; }
+    .act-option input { margin-top: 1px; width: 16px; height: 16px; accent-color: var(--green); flex-shrink: 0; }
+    .act-intro { font-size: 12px; color: var(--text-secondary); margin-bottom: 10px; line-height: 1.45; }
+    .act-ask { font-size: 12px; margin-bottom: 6px; }
     .act-option > span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
     .act-name { font-weight: 600; }
     .act-detail { font-size: 11px; color: var(--text-secondary); overflow-wrap: anywhere; margin-top: 2px; }
@@ -2093,7 +2095,9 @@ function actOption(entity, name, value, title, detail) {
 function actBlock(entity, key) {
   const block = actEl('div', 'act-block');
   const what = entity.kind === 'company' ? 'Company' : 'Contact';
-  block.appendChild(actEl('div', 'act-heading', `${what} — ${(entity.result && entity.result.name) || entity.label || ''}`));
+  block.appendChild(actEl('div', 'act-heading', entity.result
+    ? `${what} — ${entity.result.name || entity.label || ''}`
+    : `${what} you entered: ${entity.label || ''}`));
   if (entity.result) { block.appendChild(actEl('div', 'act-ok', '✓ Saved to Act!')); return block; }
   if (entity.status === 'loading') { block.appendChild(actEl('div', 'act-detail', 'Searching Act!…')); return block; }
   if (entity.status === 'error') {
@@ -2110,12 +2114,19 @@ function actBlock(entity, key) {
   }
   if (actHighlight && !entity.choice) block.classList.add('act-missing');
   if (entity.sharedId) block.appendChild(actEl('div', 'act-warn', 'More than one Act! record has this NetSuite ID. Choose the right one.'));
-  if (!entity.candidates.length) block.appendChild(actEl('div', 'act-detail', 'No likely match found in Act!.'));
+  const noun = what.toLowerCase();
+  block.appendChild(actEl('div', 'act-ask', entity.candidates.length
+    ? `Act! already has ${entity.candidates.length === 1 ? `a ${noun}` : `${noun === 'company' ? 'companies' : 'contacts'}`} with a similar ${entity.kind === 'company' ? 'name' : 'name or email'}. Select one circle:`
+    : `Nothing similar was found in Act!. Select the circle to add it as new:`));
   const group = `act-${key}`;
   const list = actEl('div', 'act-options');
-  entity.candidates.forEach(r => list.appendChild(actOption(entity, group, r.id, r.name || '(no name)', actDetail(entity.kind, r))));
-  list.appendChild(actOption(entity, group, 'create', `Create new ${what.toLowerCase()} in Act!`, ''));
+  entity.candidates.forEach(r => list.appendChild(actOption(entity, group, r.id,
+    `Same ${noun}: ${r.name || '(no name)'}`, actDetail(entity.kind, r))));
+  list.appendChild(actOption(entity, group, 'create', `Different ${noun}: create a new one in Act!`, ''));
   block.appendChild(list);
+  if (entity.candidates.length && !entity.choice) {
+    block.appendChild(actEl('div', 'act-detail', `"Same ${noun}" fills in blank fields on that Act! record and changes nothing else. "Different" adds a separate record.`));
+  }
 
   const picked = entity.choice && entity.candidates.find(r => r.id === entity.choice.id);
   if (picked) {
@@ -2193,6 +2204,10 @@ function renderAct() {
   card.style.display = blocks.length ? 'block' : 'none';
   if (!blocks.length) return;
   if (actMessage) body.appendChild(actEl('div', 'act-warn', actMessage));
+  const needsChoice = [actCompany, ...actContacts.values()].some(e => e.status === 'ready' && !e.result && !e.match);
+  if (needsChoice) {
+    body.appendChild(actEl('div', 'act-intro', 'This also saves to Act!. For each record below, say whether it is already in Act! (select the existing record) or is new (select "Different… create a new one"). Create stays blocked until every record has a circle selected.'));
+  }
   if (actOptions.canDescribe && !actCompany.result) body.appendChild(actDescriptionBlock());
   blocks.forEach(b => body.appendChild(b));
   if (focused) {
