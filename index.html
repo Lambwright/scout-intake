@@ -200,6 +200,8 @@
     .act-ok { font-size: 12px; color: var(--green-dark); margin-top: 8px; }
     .act-note { font-size: 11px; color: #92400e; margin-top: 6px; overflow-wrap: anywhere; }
     .act-slot:empty { display: none; }
+    .act-badge { display: inline-block; margin-left: 6px; padding: 1px 6px; font-size: 9px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--green); border: 1px solid var(--green); border-radius: 3px; vertical-align: 1px; }
+    #act-description-wrap .act-note { color: var(--text-secondary); }
     .dup-match-btn.picked { background: #92400e; color: #fef9c3; }
     .dup-group + .dup-group { margin-top: 10px; }
     .act-multi { position: relative; }
@@ -2119,7 +2121,9 @@ function renderActDescription() {
   wrap.style.display = show ? '' : 'none';
   if (!show) return;
 
-  wrap.appendChild(actEl('label', '', 'Company description (Act!)'));
+  const label = actEl('label', '', 'Company description ');
+  label.appendChild(actEl('span', 'act-badge', 'Act! only'));
+  wrap.appendChild(label);
   const menu = actEl('details', 'act-multi');
   menu.open = open;
   menu.appendChild(actEl('summary', '', actDescription.size ? Array.from(actDescription).join(', ') : 'Select…'));
@@ -2142,6 +2146,7 @@ function renderActDescription() {
   });
   menu.appendChild(panel);
   wrap.appendChild(menu);
+  wrap.appendChild(actEl('div', 'act-note', 'Saved to Act! only, not to NetSuite or Procore.'));
   if (actMessage) wrap.appendChild(actEl('div', 'act-note', actMessage));
   const current = actCompany.candidates.concat(actCompany.match || [])
     .find(r => actCompany.choice && r.id === actCompany.choice.id);
